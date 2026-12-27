@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只有測試版：讓 adb 能模擬「偵測到上車」 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <application><receiver android:name=".EventReceiver" android:exported="true" tools:replace="android:exported"/></application>
+</manifest>

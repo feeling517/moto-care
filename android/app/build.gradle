@@ -1,0 +1,48 @@
+plugins { id 'com.android.application' }
+// 版本號跟網頁共用 app/version.js
+def ver = (new File(rootDir, '../app/version.js').getText('UTF-8') =~ /version: '(\d+)\.(\d+)\.(\d+)'/)[0]
+def keys = new Properties(), keyFile = new File((findProperty('keyDir') ?: "$rootDir/../android-key").toString(), 'keystore.properties')
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+android {
+  namespace = 'app.motocare'
+  compileSdk = 36
+  buildToolsVersion = '36.0.0'
+  defaultConfig {
+    applicationId 'app.motocare'
+    minSdk 26
+    targetSdk 36
+    versionCode ver[1].toInteger() * 10000 + ver[2].toInteger() * 100 + ver[3].toInteger()
+    versionName "${ver[1]}.${ver[2]}.${ver[3]}"
+  }
+  buildFeatures { buildConfig = true }
+  signingConfigs {
+    own {
+      if (keyFile.exists()) {
+        storeFile = new File(keyFile.parentFile, 'motocare.jks'); storePassword = keys.password; keyAlias = 'motocare'; keyPassword = keys.password
+      }
+    }
+  }
+  buildTypes { 
+    release { minifyEnabled = false; signingConfig = keyFile.exists() ? signingConfigs.own : signingConfigs.debug }   // 沒有金鑰時用測試簽章
+    debug { signingConfig = keyFile.exists() ? signingConfigs.own : signingConfigs.debug }
+  }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+// 畫面直接用網頁版的檔案
+def web = tasks.register('copyWeb', Sync) {
+  from(new File(rootDir, '../app')) { exclude 'sw.js', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-*.png' }
+  into(layout.buildDirectory.dir('web/www'))
+}
+android.sourceSets.main.assets.srcDirs = [layout.buildDirectory.dir('web').get().asFile]
+tasks.named('preBuild') { dependsOn web }
+android.testOptions.unitTests.includeAndroidResources = true
+tasks.withType(Test).configureEach {
+  jvmArgs '-Dfile.encoding=UTF-8', '-Xmx2g'
+  testLogging.events 'passed', 'failed'
+  testLogging.exceptionFormat = 'full'
+}
+dependencies {
+  implementation 'com.google.android.gms:play-services-location:21.3.0'
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.robolectric:robolectric:4.18.1'
+}
