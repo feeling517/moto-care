@@ -46,8 +46,38 @@ export function isValidState(s) {
       && (i.km || i.months) && numOrNull(i.lastKm) && (i.lastDate === null || dateOk(i.lastDate)))
     && Array.isArray(s.records) && s.records.every(r => typeof r?.id === 'string' && typeof r.name === 'string'
       && dateOk(r.date) && num(r.odo) && numOrNull(r.cost) && typeof r.note === 'string')
-    && Array.isArray(s.trips) && s.trips.every(t => typeof t?.id === 'string' && num(t.start) && num(t.end) && num(t.km) && num(t.gapKm));
+    && Array.isArray(s.trips) && s.trips.every(t => typeof t?.id === 'string' && num(t.start) && num(t.end) && num(t.km) && num(t.gapKm))
+    && (s.asks === undefined || (Array.isArray(s.asks) && s.asks.every(a => typeof a?.id === 'string' && num(a.start) && num(a.end) && num(a.km))));
 }
+
+/* ---------- 車庫：多部機車 ---------- */
+export const cleanPlate = s => s.normalize('NFKC').toUpperCase().replace(/\s+/g, '');
+export const plateOk = s => /^[A-Z0-9-]{2,10}$/.test(s);
+export const newGarage = bike => ({ v: 2, current: bike.id, bikes: [bike] });
+export const currentBike = g => g?.bikes.find(b => b.id === g.current) ?? null;
+// 讀取存檔或備份；第一版只有一部車、沒有車號，自動轉成新格式。不能用就回傳 null。
+export function toGarage(x) {
+  if (x?.v === 1 && isValidState(x)) return newGarage({ ...x, id: 'first', plate: '' });
+  return x?.v === 2 && Array.isArray(x.bikes) && x.bikes.every(b => isValidState(b) && typeof b.id === 'string' && typeof b.plate === 'string')
+    && new Set(x.bikes.map(b => b.id)).size === x.bikes.length && currentBike(x) ? x : null;
+}
+// 自動計算、最後位置和待確認的移動屬於手機，換車時跟著走。
+export function switchBike(g, id) {
+  const a = currentBike(g), b = g.bikes.find(x => x.id === id);
+  if (!b || a === b) return;
+  Object.assign(b, { auto: a.auto ?? false, tracker: a.tracker, asks: openAsks(a), lastBackup: a.lastBackup ?? null });
+  Object.assign(a, { auto: false, tracker: null, asks: [] });
+  g.current = id;
+}
+
+export function newerThan(a, b) {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  return false;
+}
+
+// 待確認的移動；之後輸入過儀表讀數，里程已包含在內，就不用再問。
+export const openAsks = s => (s.asks ?? []).filter(a => a.start >= s.readings.at(-1).t);
 
 // 儀表實際讀數是基準，之後的 GPS 行程往上加。
 export function currentOdo(s) {
@@ -89,6 +119,7 @@ export const GPS = {
   gapMs: 30e3,          // 定位中斷門檻
   gapMin: 200,          // 中斷前後移動小於此距離視為沒騎
   gapMax: 3 * 3600e3,   // 中斷太久就不補
+  askMin: 500,          // 自動模式：App 沒開時移動超過此距離，先問是不是騎車
   detour: 1.3,          // 直線換算道路距離的粗略倍率
   maxSpeed: 150 / 3.6,
 };
@@ -105,6 +136,9 @@ export const newTracker = t => ({
   fast: 0, slowSince: null, parkedAt: null, last: null, anchor: null, win: [],
 });
 
+// 自動模式一直待命：重新等下一趟，但記住最後位置。
+export const rearm = (k, t) => ({ ...newTracker(t), auto: true, last: k?.last ?? null, anchor: k?.last ?? null, win: k?.last ? [k.last] : [] });
+
 const clearLeg = k => Object.assign(k, { start: null, m: 0, gapM: 0, pending: 0, fast: 0, slowSince: null });
 
 function closeTrip(k, end) {
@@ -116,7 +150,7 @@ function closeTrip(k, end) {
 // 手動結算：未確認的低速距離（多半是走路）不計。
 export const finishTracker = (k, t) => k.phase === 'riding' ? closeTrip(k, k.slowSince ?? t) : null;
 
-// 餵入一筆定位 {t, lat, lon, acc, speed}；回傳 {trip?, stop?}。
+// 餵入一筆定位 {t, lat, lon, acc, speed}；回傳 {trip?, ask?, stop?}。
 export function feed(k, f) {
   const out = {};
   if (!(f.acc <= GPS.maxAcc)) return out;
@@ -125,14 +159,20 @@ export function feed(k, f) {
   if (dt <= 0) return out;
 
   if (dt > GPS.gapMs) {                       // App 被暫停或收訊中斷
-    const d = distance(k.last, f), since = k.slowSince ?? k.last.t;
+    const d = distance(k.last, f), since = k.slowSince ?? k.last.t, from = k.last.t, v = d / (dt / 1000);
+    const sure = !k.auto || (k.phase === 'riding' && v >= 8 / 3.6);   // 自動模式只補「騎到一半中斷」
     k.last = k.anchor = f; k.win = [f]; k.fast = 0;
+    if (k.auto && (dt > GPS.gapMax || (!sure && d >= GPS.askMin))) {
+      if (k.phase === 'riding') out.trip = closeTrip(k, since) ?? undefined;
+      clearLeg(k); k.phase = 'waiting'; k.parkedAt = null;
+      if (d >= GPS.askMin && v <= GPS.maxSpeed) out.ask = { start: from, end: f.t, km: d * GPS.detour / 1000 };
+      return out;
+    }
     if (dt > GPS.gapMax) {
       if (k.phase === 'riding') out.trip = closeTrip(k, since) ?? undefined;
       out.stop = true; return out;
     }
-    const moved = d >= GPS.gapMin && d / (dt / 1000) <= GPS.maxSpeed
-      && (k.phase !== 'parked' || d / (dt / 1000) >= 8 / 3.6);
+    const moved = sure && d >= GPS.gapMin && v <= GPS.maxSpeed && (k.phase !== 'parked' || v >= 8 / 3.6);
     if (moved) {
       if (k.phase !== 'riding') { clearLeg(k); k.start = f.t - dt; k.phase = 'riding'; }
       const add = d * GPS.detour;

@@ -38,6 +38,23 @@ button:disabled { opacity: .5; cursor: default; }
 .dash p { color: #b9bfc6; font-size: .875rem; margin: 10px 0 14px; }
 .dash button { border-color: #7f8790; } .dash .primary { background: #f0f1f2; color: #17191c; }
 
+.auto { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; min-height: 48px; cursor: pointer; }
+.auto-sub { display: block; font-weight: 400; font-size: .875rem; color: #b9bfc6; }
+.auto input { appearance: none; flex: none; width: 52px; min-height: 0; height: 32px; margin: 0; padding: 3px; border: 1px solid #8d959e; border-radius: 16px; background: #363b41; cursor: pointer; }
+.auto input::before { content: ''; display: block; width: 24px; height: 24px; border-radius: 50%; background: #f0f1f2; transition: transform .15s; }
+.auto input:checked { background: #14763c; border-color: #4fd07f; } .auto input:checked::before { transform: translateX(20px); }
+.wide { width: 100%; margin-top: 10px; }
+.ask { background: var(--card); border: 2px solid var(--lcd); border-radius: 14px; padding: 14px; margin-top: 12px; } .ask .row { margin-top: 12px; }
+
+/* 車號與版本 */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .top button { font-size: 1rem; background: var(--card); padding: 6px 12px; }
+.plate { font-weight: 700; letter-spacing: .04em; white-space: nowrap; } h1 > .plate, h2 > .plate { color: var(--dim); font-size: 1rem; margin-left: 6px; }
+#ride .plate { font-size: 1.125rem; }
+.note { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--card); border-radius: 14px; padding: 8px 8px 8px 14px; margin-bottom: 12px; font-weight: 600; } .note > span { min-width: 0; overflow-wrap: anywhere; } .note button { flex: none; }
+.bikes { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 10px; } .bikes li { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; gap: 10px; align-items: center; }
+.pick { text-align: left; } .pick .small { display: block; font-weight: 400; } .pick[aria-pressed=true] { border: 2px solid var(--lcd); }
+h3 { font-size: 1.0625rem; margin: 18px 0 4px; } .changes { margin: 0 0 18px; padding-left: 1.2em; }
+
 /* 保養項目 */
 .items { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .item { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; gap: 12px; align-items: center; background: var(--card); border-radius: 14px; padding: 12px; }
@@ -90,4 +107,4 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 14px
 #toast:popover-open { display: flex; align-items: center; justify-content: space-between; min-height: 56px; gap: 12px; }
 #toast button { border-color: currentColor; }
 @media (max-width: 350px) { .item { gap: 8px; padding: 10px; } .lcd svg { height: 48px; } }
-@media (prefers-reduced-motion: reduce) { .hold.on { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hold.on, .auto input::before { transition: none; } }
